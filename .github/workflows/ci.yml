@@ -29,17 +29,20 @@ jobs:
           DATABASE_URL: "postgresql://user:password@localhost:5432/zk_whisper"
           DIRECT_URL: "postgresql://user:password@localhost:5432/zk_whisper"
 
-      - name: Run ESLint
-        run: npm run lint
-
-      - name: Run TypeScript type check
-        run: npm run typecheck
-
       - name: Verify ZK artifacts
         run: npm run zk:check
 
       - name: Compile Hardhat contracts
         run: npm run hardhat:compile
+
+      - name: Run Hardhat tests
+        run: npm run hardhat:test
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript type check
+        run: npm run typecheck
 
       - name: Build Next.js
         run: npm run build

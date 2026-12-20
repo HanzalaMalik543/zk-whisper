@@ -104,13 +104,13 @@ describe("ZKWhisper", function () {
   describe("pause and unpause", function () {
     it("should allow owner to pause", async function () {
       await zkWhisper.connect(owner).pause();
-      expect(await zkWhisper.paused()).to.be.true;
+      expect(await zkWhisper.paused()).to.equal(true);
     });
 
     it("should allow owner to unpause", async function () {
       await zkWhisper.connect(owner).pause();
       await zkWhisper.connect(owner).unpause();
-      expect(await zkWhisper.paused()).to.be.false;
+      expect(await zkWhisper.paused()).to.equal(false);
     });
 
     it("should revert if non-owner tries to pause", async function () {
@@ -138,8 +138,8 @@ describe("ZKWhisper", function () {
         .withArgs(orgId, metadataHash, initialRoot);
 
       const org = await zkWhisper.orgs(orgId);
-      expect(org.exists).to.be.true;
-      expect(org.active).to.be.true;
+      expect(org.exists).to.equal(true);
+      expect(org.active).to.equal(true);
       expect(org.metadataHash).to.equal(metadataHash);
       expect(org.currentRoot).to.equal(initialRoot);
       expect(org.leafCount).to.equal(0n);
@@ -175,7 +175,7 @@ describe("ZKWhisper", function () {
         .withArgs(orgId, false);
 
       const org = await zkWhisper.orgs(orgId);
-      expect(org.active).to.be.false;
+      expect(org.active).to.equal(false);
     });
 
     it("should allow owner to reactivate org", async function () {
@@ -183,7 +183,7 @@ describe("ZKWhisper", function () {
       await zkWhisper.connect(owner).setOrgActive(orgId, true);
 
       const org = await zkWhisper.orgs(orgId);
-      expect(org.active).to.be.true;
+      expect(org.active).to.equal(true);
     });
 
     it("should revert if org does not exist", async function () {
@@ -296,14 +296,14 @@ describe("ZKWhisper", function () {
     });
 
     it("should track last 32 roots", async function () {
-      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.be.true;
+      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.equal(true);
 
       for (let i = 1; i <= 31; i++) {
         await zkWhisper.connect(relayer).updateOrgRoot(orgId, 100n + BigInt(i), 0n, 0n);
-        expect(await zkWhisper.isKnownRoot(orgId, 100n + BigInt(i))).to.be.true;
+        expect(await zkWhisper.isKnownRoot(orgId, 100n + BigInt(i))).to.equal(true);
       }
 
-      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.be.true;
+      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.equal(true);
     });
 
     it("should evict oldest root after 32 updates", async function () {
@@ -311,16 +311,16 @@ describe("ZKWhisper", function () {
         await zkWhisper.connect(relayer).updateOrgRoot(orgId, 100n + BigInt(i), 0n, 0n);
       }
 
-      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.be.false;
-      expect(await zkWhisper.isKnownRoot(orgId, 132n)).to.be.true;
+      expect(await zkWhisper.isKnownRoot(orgId, initialRoot)).to.equal(false);
+      expect(await zkWhisper.isKnownRoot(orgId, 132n)).to.equal(true);
     });
 
     it("should return false for unknown root", async function () {
-      expect(await zkWhisper.isKnownRoot(orgId, 999999n)).to.be.false;
+      expect(await zkWhisper.isKnownRoot(orgId, 999999n)).to.equal(false);
     });
 
     it("should return false for non-existent org", async function () {
-      expect(await zkWhisper.isKnownRoot(999n, initialRoot)).to.be.false;
+      expect(await zkWhisper.isKnownRoot(999n, initialRoot)).to.equal(false);
     });
   });
 
@@ -367,7 +367,7 @@ describe("ZKWhisper", function () {
       const nullifierKey = ethers.keccak256(
         ethers.solidityPacked(["uint256", "uint256", "uint256"], [orgId, epochId, nullifierHash])
       );
-      expect(await zkWhisper.nullifierUsed(nullifierKey)).to.be.true;
+      expect(await zkWhisper.nullifierUsed(nullifierKey)).to.equal(true);
     });
 
     it("should revert on duplicate nullifier", async function () {
