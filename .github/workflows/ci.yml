@@ -35,6 +35,9 @@ jobs:
       - name: Run TypeScript type check
         run: npm run typecheck
 
+      - name: Verify ZK artifacts
+        run: npm run zk:check
+
       - name: Compile Hardhat contracts
         run: npm run hardhat:compile
 
