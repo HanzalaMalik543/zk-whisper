@@ -1,0 +1,110 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum OrgStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+}
+
+enum InvestigationStatus {
+  PENDING
+  INVESTIGATING
+  RESOLVED
+}
+
+model Organization {
+  id                String        @id @default(uuid())
+  orgId             BigInt        @unique @default(autoincrement())
+  name              String
+  domain            String
+  adminWallet       String        @unique
+  encryptionPubKey  String
+  wrappedPrivKey    String
+  status            OrgStatus     @default(PENDING)
+  activeEpochId     BigInt        @default(1)
+  syncedLeafCount   Int           @default(0)
+  currentMerkleRoot String?
+  inviteCodes       InviteCode[]
+  merkleLeaves      MerkleLeaf[]
+  reports           ReportIndex[]
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@map("organizations")
+}
+
+model InviteCode {
+  codeHash       String       @id
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  isUsed         Boolean      @default(false)
+  expiresAt      DateTime?
+  createdAt      DateTime     @default(now())
+
+  @@index([organizationId])
+  @@map("invite_codes")
+}
+
+model MerkleLeaf {
+  id             String       @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  commitment     String
+  leafIndex      Int?
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, commitment])
+  @@unique([organizationId, leafIndex])
+  @@index([organizationId])
+  @@map("merkle_leaves")
+}
+
+model ReportIndex {
+  id                  String              @id @default(uuid())
+  reportId            BigInt
+  organizationId      String
+  organization        Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  reportCID           String
+  nullifierHash       String
+  epochId             BigInt
+  txHash              String              @unique
+  investigationStatus InvestigationStatus @default(PENDING)
+  submittedAt         DateTime            @default(now())
+
+  @@unique([organizationId, reportId])
+  @@unique([organizationId, nullifierHash])
+  @@index([organizationId])
+  @@map("report_indices")
+}
+
+model SiweNonce {
+  nonce      String    @id
+  expiresAt  DateTime
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([expiresAt])
+  @@map("siwe_nonces")
+}
+
+model RateLimit {
+  id          String   @id @default(uuid())
+  identifier  String
+  action      String
+  count       Int      @default(1)
+  windowStart DateTime @default(now())
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([identifier, action, windowStart])
+  @@index([identifier, action])
+  @@map("rate_limits")
+}

@@ -1,0 +1,56 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Generate Prisma Client
+        run: npm run prisma:generate
+        env:
+          DATABASE_URL: "postgresql://user:password@localhost:5432/zk_whisper"
+          DIRECT_URL: "postgresql://user:password@localhost:5432/zk_whisper"
+
+      - name: Run ESLint
+        run: npm run lint
+
+      - name: Run TypeScript type check
+        run: npm run typecheck
+
+      - name: Compile Hardhat contracts
+        run: npm run hardhat:compile
+
+      - name: Build Next.js
+        run: npm run build
+        env:
+          CI: "true"
+          NEXT_PUBLIC_APP_URL: "http://localhost:3000"
+          NEXT_PUBLIC_CHAIN_ID: "31337"
+          NEXT_PUBLIC_RPC_URL: ""
+          NEXT_PUBLIC_ZKWHISPER_ADDRESS: "0x0000000000000000000000000000000000000000"
+          NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID: "dummy"
+          NEXT_PUBLIC_IPFS_GATEWAY_URL: "https://gateway.pinata.cloud/ipfs"
+          DATABASE_URL: "postgresql://user:password@localhost:5432/zk_whisper"
+          DIRECT_URL: "postgresql://user:password@localhost:5432/zk_whisper"
+          SESSION_SECRET: "ci-test-session-secret-placeholder-32"
+          INVITE_PEPPER: "ci-test-invite-pepper"
+          RATE_LIMIT_SALT: "ci-test-rate-limit-salt"
+          SUPER_ADMIN_WALLET: ""
