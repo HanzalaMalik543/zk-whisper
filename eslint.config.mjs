@@ -23,6 +23,7 @@ const eslintConfig = defineConfig([
     "public/zk/**",
     ".kiro/**",
     "contracts/Groth16Verifier.sol",
+    "circuits/build/**",
   ]),
 ]);
 
