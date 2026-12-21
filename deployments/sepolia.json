@@ -1,0 +1,14 @@
+{
+  "network": "sepolia",
+  "chainId": 11155111,
+  "deployer": "0x8a323379337b3E55dAB34C4fAfF34A620F5CEB16",
+  "contracts": {
+    "Groth16Verifier": "0xc14517f45adF8c11d4f551404dB8DF14cE7E2f25",
+    "ZKWhisper": "0x6f2a95B3cb453C5e7c7B458E06e40bf02d825a82"
+  },
+  "config": {
+    "relayer": "0x8a323379337b3E55dAB34C4fAfF34A620F5CEB16",
+    "owner": "0x8a323379337b3E55dAB34C4fAfF34A620F5CEB16"
+  },
+  "timestamp": "2026-12-21T17:35:36.108Z"
+}

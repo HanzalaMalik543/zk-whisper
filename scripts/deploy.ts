@@ -8,18 +8,28 @@ async function main() {
   const network = await ethers.provider.getNetwork();
   const networkName = network.name === "unknown" ? "localhost" : network.name;
 
+  const relayerAddress = process.env.RELAYER_ADDRESS || deployer.address;
+  const ownerAddress = process.env.INITIAL_OWNER || deployer.address;
+
+  if (process.env.RELAYER_ADDRESS && !ethers.isAddress(process.env.RELAYER_ADDRESS)) {
+    throw new Error(`Invalid RELAYER_ADDRESS: ${process.env.RELAYER_ADDRESS}`);
+  }
+
+  if (process.env.INITIAL_OWNER && !ethers.isAddress(process.env.INITIAL_OWNER)) {
+    throw new Error(`Invalid INITIAL_OWNER: ${process.env.INITIAL_OWNER}`);
+  }
+
   process.stdout.write(`Deploying ZKWhisper to network: ${networkName}\n`);
-  process.stdout.write(`Deployer address: ${deployer.address}\n\n`);
+  process.stdout.write(`Deployer address: ${deployer.address}\n`);
+  process.stdout.write(`Relayer address: ${relayerAddress}\n`);
+  process.stdout.write(`Owner address: ${ownerAddress}\n\n`);
 
   process.stdout.write("Deploying Groth16Verifier...\n");
   const Groth16VerifierFactory = await ethers.getContractFactory("Groth16Verifier");
   const verifier = await Groth16VerifierFactory.deploy();
   await verifier.waitForDeployment();
   const verifierAddress = await verifier.getAddress();
-  process.stdout.write(`  ✓ Groth16Verifier deployed to: ${verifierAddress}\n`);
-
-  const relayerAddress = deployer.address;
-  const ownerAddress = deployer.address;
+  process.stdout.write(`  Groth16Verifier deployed to: ${verifierAddress}\n`);
 
   process.stdout.write("\nDeploying ZKWhisper...\n");
   const ZKWhisperFactory = await ethers.getContractFactory("ZKWhisper");
@@ -30,7 +40,7 @@ async function main() {
   );
   await zkWhisper.waitForDeployment();
   const zkWhisperAddress = await zkWhisper.getAddress();
-  process.stdout.write(`  ✓ ZKWhisper deployed to: ${zkWhisperAddress}\n`);
+  process.stdout.write(`  ZKWhisper deployed to: ${zkWhisperAddress}\n`);
 
   const deploymentInfo = {
     network: networkName,
@@ -48,10 +58,10 @@ async function main() {
   };
 
   mkdirSync("deployments", { recursive: true });
-  const deploymentPath = join("deployments", `.json`);
+  const deploymentPath = join("deployments", `${networkName}.json`);
   writeFileSync(deploymentPath, JSON.stringify(deploymentInfo, null, 2));
 
-  process.stdout.write(`\n✓ Deployment info saved to: ${deploymentPath}\n`);
+  process.stdout.write(`\nDeployment info saved to: ${deploymentPath}\n`);
   process.stdout.write("\nDeployment complete!\n");
 }
 
