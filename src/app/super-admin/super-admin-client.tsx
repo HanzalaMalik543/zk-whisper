@@ -29,6 +29,12 @@ interface WalletState {
   chainId: number | null;
 }
 
+interface CreateOrgForm {
+  name: string;
+  domain: string;
+  adminWallet: string;
+}
+
 function buildSiweMessage(
   address: string,
   nonce: string,
@@ -69,6 +75,15 @@ export default function SuperAdminClient() {
   const [isSigning, setIsSigning] = useState(false);
   const [isSwitchingNetwork, setIsSwitchingNetwork] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [isCreating, setIsCreating] = useState(false);
+  const [createForm, setCreateForm] = useState<CreateOrgForm>({
+    name: "",
+    domain: "",
+    adminWallet: "",
+  });
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [updatingOrgId, setUpdatingOrgId] = useState<string | null>(null);
 
   const checkAuth = useCallback(async (): Promise<AuthState> => {
     try {
@@ -89,7 +104,7 @@ export default function SuperAdminClient() {
 
   const fetchOrganizations = useCallback(async (): Promise<Organization[]> => {
     try {
-      const response = await fetch("/api/super-admin/organizations");
+      const response = await fetch("/api/super-admin/orgs");
       if (!response.ok) {
         throw new Error("Failed to fetch organizations");
       }
@@ -312,8 +327,10 @@ export default function SuperAdminClient() {
 
   const handleStatusChange = async (orgId: string, newStatus: OrgStatus) => {
     setError(null);
+    setUpdatingOrgId(orgId);
+
     try {
-      const response = await fetch(`/api/super-admin/organizations/${orgId}/status`, {
+      const response = await fetch(`/api/super-admin/orgs/${orgId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status: newStatus }),
@@ -329,6 +346,36 @@ export default function SuperAdminClient() {
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to update organization status");
+    } finally {
+      setUpdatingOrgId(null);
+    }
+  };
+
+  const handleCreateOrg = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreateError(null);
+    setIsCreating(true);
+
+    try {
+      const response = await fetch("/api/super-admin/orgs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(createForm),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.error ?? "Failed to create organization");
+      }
+
+      setOrganizations((prev) => [data.organization, ...prev]);
+      setShowCreateModal(false);
+      setCreateForm({ name: "", domain: "", adminWallet: "" });
+    } catch (err) {
+      setCreateError(err instanceof Error ? err.message : "Failed to create organization");
+    } finally {
+      setIsCreating(false);
     }
   };
 
@@ -336,7 +383,7 @@ export default function SuperAdminClient() {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } catch {
-      // 
+      //
     }
     setAuthState({ authenticated: false, wallet: null, role: null });
     setOrganizations([]);
@@ -460,13 +507,21 @@ export default function SuperAdminClient() {
           </p>
         </div>
 
-        <div className="mb-6">
-          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
-            Organizations
-          </h2>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400">
-            Manage registered organizations and their status
-          </p>
+        <div className="mb-6 flex items-center justify-between">
+          <div>
+            <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+              Organizations
+            </h2>
+            <p className="text-sm text-zinc-600 dark:text-zinc-400">
+              Manage registered organizations and their status
+            </p>
+          </div>
+          <button
+            onClick={() => setShowCreateModal(true)}
+            className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            Register Organization
+          </button>
         </div>
 
         {organizations.length === 0 ? (
@@ -533,7 +588,8 @@ export default function SuperAdminClient() {
                         onChange={(e) =>
                           handleStatusChange(org.id, e.target.value as OrgStatus)
                         }
-                        className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                        disabled={updatingOrgId === org.id}
+                        className="rounded-md border border-zinc-300 bg-white px-2 py-1 text-sm text-zinc-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
                       >
                         <option value="PENDING">Pending</option>
                         <option value="ACTIVE">Active</option>
@@ -547,6 +603,105 @@ export default function SuperAdminClient() {
           </div>
         )}
       </main>
+
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50">
+          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl dark:bg-zinc-900">
+            <h3 className="mb-4 text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+              Register Organization
+            </h3>
+
+            {createError && (
+              <div className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-900/20 dark:text-red-400">
+                {createError}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateOrg} className="space-y-4">
+              <div>
+                <label
+                  htmlFor="org-name"
+                  className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Organization Name
+                </label>
+                <input
+                  id="org-name"
+                  type="text"
+                  value={createForm.name}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, name: e.target.value }))
+                  }
+                  required
+                  className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  placeholder="Acme Corporation"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="org-domain"
+                  className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Domain
+                </label>
+                <input
+                  id="org-domain"
+                  type="text"
+                  value={createForm.domain}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, domain: e.target.value }))
+                  }
+                  required
+                  className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  placeholder="acme.com"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="org-wallet"
+                  className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
+                >
+                  Admin Wallet Address
+                </label>
+                <input
+                  id="org-wallet"
+                  type="text"
+                  value={createForm.adminWallet}
+                  onChange={(e) =>
+                    setCreateForm((prev) => ({ ...prev, adminWallet: e.target.value }))
+                  }
+                  required
+                  className="w-full rounded-md border border-zinc-300 px-3 py-2 font-mono text-sm text-zinc-900 placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
+                  placeholder="0x..."
+                />
+              </div>
+
+              <div className="flex justify-end gap-3 pt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreateModal(false);
+                    setCreateForm({ name: "", domain: "", adminWallet: "" });
+                    setCreateError(null);
+                  }}
+                  className="rounded-md bg-zinc-200 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCreating}
+                  className="rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  {isCreating ? "Creating..." : "Create"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
