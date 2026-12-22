@@ -1,8 +1,5 @@
+import SubmitReportClient from "./submit-report-client";
+
 export default function SubmitReportPage() {
-  return (
-    <div className="flex min-h-screen flex-col items-center justify-center">
-      <h1 className="text-2xl font-bold">Submit Report</h1>
-      <p className="text-zinc-600">Phase 1 Placeholder</p>
-    </div>
-  );
+  return <SubmitReportClient />;
 }

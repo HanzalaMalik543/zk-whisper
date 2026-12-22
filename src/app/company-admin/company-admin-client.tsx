@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 
@@ -7,6 +7,7 @@ const SEPOLIA_CHAIN_ID_HEX = "0xaa36a7";
 
 type OrgStatus = "PENDING" | "ACTIVE" | "SUSPENDED";
 type InviteStatus = "ACTIVE" | "USED" | "EXPIRED";
+type InvestigationStatus = "PENDING" | "INVESTIGATING" | "RESOLVED" | "DISMISSED";
 
 interface Organization {
   id: string;
@@ -24,6 +25,16 @@ interface InviteCode {
   expiresAt: string | null;
   createdAt: string;
   status: InviteStatus;
+}
+
+interface Report {
+  id: string;
+  reportNumber: string;
+  category: string;
+  title: string;
+  content: string;
+  status: InvestigationStatus;
+  submittedAt: string;
 }
 
 interface AuthState {
@@ -62,6 +73,26 @@ Issued At: ${issuedAt}
 Expiration Time: ${expirationTime}`;
 }
 
+const STATUS_OPTIONS: InvestigationStatus[] = ["PENDING", "INVESTIGATING", "RESOLVED", "DISMISSED"];
+
+function getStatusBadgeClasses(status: InvestigationStatus): string {
+  switch (status) {
+    case "PENDING":
+      return "bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-400";
+    case "INVESTIGATING":
+      return "bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-400";
+    case "RESOLVED":
+      return "bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-400";
+    case "DISMISSED":
+      return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400";
+    default:
+      return "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-400";
+  }
+}
+
+function formatCategory(category: string): string {
+  return category.charAt(0) + category.slice(1).toLowerCase().replace(/_/g, " ");
+}
 export default function CompanyAdminClient() {
   const [authState, setAuthState] = useState<AuthState>({
     authenticated: false,
@@ -76,6 +107,7 @@ export default function CompanyAdminClient() {
   });
   const [organization, setOrganization] = useState<Organization | null>(null);
   const [invites, setInvites] = useState<InviteCode[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isConnecting, setIsConnecting] = useState(false);
   const [isSigning, setIsSigning] = useState(false);
@@ -88,6 +120,8 @@ export default function CompanyAdminClient() {
   const [generatedCodes, setGeneratedCodes] = useState<string[]>([]);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [updatingReportId, setUpdatingReportId] = useState<string | null>(null);
+  const [expandedReportId, setExpandedReportId] = useState<string | null>(null);
 
   const inviteStats = useMemo(() => {
     const total = invites.length;
@@ -140,6 +174,19 @@ export default function CompanyAdminClient() {
     }
   }, []);
 
+  const fetchReports = useCallback(async (): Promise<Report[]> => {
+    try {
+      const response = await fetch("/api/company-admin/reports");
+      if (!response.ok) {
+        throw new Error("Failed to fetch reports");
+      }
+      const data = await response.json();
+      return data.reports ?? [];
+    } catch {
+      return [];
+    }
+  }, []);
+
   const checkWalletConnection = useCallback(async (): Promise<WalletState> => {
     if (typeof window === "undefined" || !window.ethereum) {
       return { isConnected: false, address: null, chainId: null };
@@ -172,13 +219,15 @@ export default function CompanyAdminClient() {
 
       if (auth.authenticated && auth.role === "COMPANY_ADMIN") {
         setAuthState(auth);
-        const [org, inviteList] = await Promise.all([
+        const [org, inviteList, reportList] = await Promise.all([
           fetchOrganization(),
           fetchInvites(),
+          fetchReports(),
         ]);
         if (!isMounted) return;
         setOrganization(org);
         setInvites(inviteList);
+        setReports(reportList);
         setIsLoading(false);
         return;
       }
@@ -196,7 +245,7 @@ export default function CompanyAdminClient() {
     return () => {
       isMounted = false;
     };
-  }, [checkAuth, fetchOrganization, fetchInvites, checkWalletConnection]);
+  }, [checkAuth, fetchOrganization, fetchInvites, fetchReports, checkWalletConnection]);
 
   useEffect(() => {
     if (typeof window === "undefined" || !window.ethereum) return;
@@ -271,6 +320,7 @@ export default function CompanyAdminClient() {
       setAuthState({ authenticated: false, wallet: null, role: null, orgId: null });
       setOrganization(null);
       setInvites([]);
+      setReports([]);
     }
 
     try {
@@ -372,12 +422,14 @@ export default function CompanyAdminClient() {
         orgId: authData.orgId,
       });
 
-      const [org, inviteList] = await Promise.all([
-        fetchOrganization(),
-        fetchInvites(),
-      ]);
+      const [org, inviteList, reportList] = await Promise.all([
+          fetchOrganization(),
+          fetchInvites(),
+          fetchReports(),
+        ]);
       setOrganization(org);
       setInvites(inviteList);
+      setReports(reportList);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Sign in failed";
       setError(message);
@@ -456,6 +508,35 @@ export default function CompanyAdminClient() {
     }
   };
 
+  const handleUpdateReportStatus = async (reportId: string, newStatus: InvestigationStatus) => {
+    setError(null);
+    setUpdatingReportId(reportId);
+
+    try {
+      const response = await fetch(`/api/company-admin/reports/${reportId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus }),
+      });
+
+      if (!response.ok) {
+        const data = await response.json();
+        throw new Error(data.error ?? "Failed to update report status");
+      }
+
+      const data = await response.json();
+      setReports((prev) =>
+        prev.map((report) =>
+          report.id === reportId ? { ...report, status: data.report.status } : report
+        )
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update report status");
+    } finally {
+      setUpdatingReportId(null);
+    }
+  };
+
   const handleLogout = async () => {
     try {
       await fetch("/api/auth/logout", { method: "POST" });
@@ -465,6 +546,7 @@ export default function CompanyAdminClient() {
     setAuthState({ authenticated: false, wallet: null, role: null, orgId: null });
     setOrganization(null);
     setInvites([]);
+    setReports([]);
   };
 
   const closeGenerateModal = () => {
@@ -643,7 +725,7 @@ export default function CompanyAdminClient() {
           </div>
         )}
 
-        <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <div className="mb-6 grid gap-4 sm:grid-cols-4">
           <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
             <h2 className="mb-1 text-sm font-medium text-zinc-500 dark:text-zinc-400">
               Total Invites
@@ -666,6 +748,14 @@ export default function CompanyAdminClient() {
             </h2>
             <p className="text-2xl font-bold text-green-600 dark:text-green-400">
               {inviteStats.available}
+            </p>
+          </div>
+          <div className="rounded-lg border border-zinc-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
+            <h2 className="mb-1 text-sm font-medium text-zinc-500 dark:text-zinc-400">
+              Total Reports
+            </h2>
+            <p className="text-2xl font-bold text-purple-600 dark:text-purple-400">
+              {reports.length}
             </p>
           </div>
         </div>
@@ -757,6 +847,84 @@ export default function CompanyAdminClient() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+
+        <div className="mb-6">
+          <h2 className="text-lg font-semibold text-zinc-900 dark:text-zinc-50">
+            Submitted Reports
+          </h2>
+          <p className="text-sm text-zinc-600 dark:text-zinc-400">
+            Review and manage anonymous reports from employees
+          </p>
+        </div>
+
+        {reports.length === 0 ? (
+          <div className="rounded-lg border border-zinc-200 bg-white p-8 text-center dark:border-zinc-800 dark:bg-zinc-950">
+            <p className="text-zinc-600 dark:text-zinc-400">
+              No reports submitted yet.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            {reports.map((report) => (
+              <div
+                key={report.id}
+                className="rounded-lg border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950"
+              >
+                <div className="flex items-start justify-between p-4">
+                  <div className="flex-1">
+                    <div className="mb-2 flex items-center gap-3">
+                      <span className="rounded-md bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">
+                        {formatCategory(report.category)}
+                      </span>
+                      <span className={`rounded-full px-2 py-1 text-xs font-semibold ${getStatusBadgeClasses(report.status)}`}>
+                        {report.status}
+                      </span>
+                      <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                        {new Date(report.submittedAt).toLocaleDateString()}
+                      </span>
+                    </div>
+                    <h3 className="mb-1 font-medium text-zinc-900 dark:text-zinc-100">
+                      {report.title}
+                    </h3>
+                    <p className="text-sm text-zinc-600 dark:text-zinc-400">
+                      {expandedReportId === report.id
+                        ? report.content
+                        : report.content.length > 150
+                          ? `${report.content.slice(0, 150)}...`
+                          : report.content}
+                    </p>
+                    {report.content.length > 150 && (
+                      <button
+                        onClick={() =>
+                          setExpandedReportId(expandedReportId === report.id ? null : report.id)
+                        }
+                        className="mt-1 text-sm text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-300"
+                      >
+                        {expandedReportId === report.id ? "Show less" : "Show more"}
+                      </button>
+                    )}
+                  </div>
+                  <div className="ml-4">
+                    <select
+                      value={report.status}
+                      onChange={(e) =>
+                        handleUpdateReportStatus(report.id, e.target.value as InvestigationStatus)
+                      }
+                      disabled={updatingReportId === report.id}
+                      className="rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 disabled:cursor-not-allowed disabled:opacity-50 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100"
+                    >
+                      {STATUS_OPTIONS.map((status) => (
+                        <option key={status} value={status}>
+                          {status}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         )}
       </main>

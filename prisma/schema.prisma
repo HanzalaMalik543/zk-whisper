@@ -18,6 +18,17 @@ enum InvestigationStatus {
   PENDING
   INVESTIGATING
   RESOLVED
+  DISMISSED
+}
+
+enum ReportCategory {
+  HARASSMENT
+  DISCRIMINATION
+  FRAUD
+  SAFETY
+  ETHICS
+  RETALIATION
+  OTHER
 }
 
 model Organization {
@@ -69,13 +80,16 @@ model MerkleLeaf {
 
 model ReportIndex {
   id                  String              @id @default(uuid())
-  reportId            BigInt
+  reportId            BigInt              @default(autoincrement())
   organizationId      String
   organization        Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  reportCID           String
   nullifierHash       String
-  epochId             BigInt
-  txHash              String              @unique
+  epochId             BigInt              @default(1)
+  category            ReportCategory      @default(OTHER)
+  title               String
+  content             String
+  reportCID           String?
+  txHash              String?             @unique
   investigationStatus InvestigationStatus @default(PENDING)
   submittedAt         DateTime            @default(now())
 
