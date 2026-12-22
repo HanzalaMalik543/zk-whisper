@@ -232,6 +232,32 @@ export default function SuperAdminClient() {
     }
   };
 
+  const handleDisconnectWallet = async () => {
+    if (authState.authenticated) {
+      try {
+        await fetch("/api/auth/logout", { method: "POST" });
+      } catch {
+        //
+      }
+      setAuthState({ authenticated: false, wallet: null, role: null });
+      setOrganizations([]);
+    }
+
+    try {
+      if (window.ethereum) {
+        await window.ethereum.request({
+          method: "wallet_revokePermissions",
+          params: [{ eth_accounts: {} }],
+        });
+      }
+    } catch {
+      //
+    }
+
+    setWalletState({ isConnected: false, address: null, chainId: null });
+    setError(null);
+  };
+
   const handleSwitchNetwork = async () => {
     if (!window.ethereum) return;
 
@@ -439,6 +465,12 @@ export default function SuperAdminClient() {
                 >
                   {isSwitchingNetwork ? "Switching..." : "Switch to Sepolia"}
                 </button>
+                <button
+                  onClick={handleDisconnectWallet}
+                  className="w-full rounded-md bg-zinc-200 px-4 py-2.5 font-medium text-zinc-900 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
+                >
+                  Disconnect
+                </button>
               </div>
             )}
 
@@ -456,6 +488,12 @@ export default function SuperAdminClient() {
                   className="w-full rounded-md bg-green-600 px-4 py-2.5 font-medium text-white hover:bg-green-700 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {isSigning ? "Signing..." : "Sign In with Ethereum"}
+                </button>
+                <button
+                  onClick={handleDisconnectWallet}
+                  className="w-full rounded-md bg-zinc-200 px-4 py-2.5 font-medium text-zinc-900 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
+                >
+                  Disconnect
                 </button>
               </div>
             )}
@@ -486,6 +524,12 @@ export default function SuperAdminClient() {
               className="rounded-md bg-zinc-200 px-3 py-1.5 text-sm font-medium text-zinc-900 hover:bg-zinc-300 dark:bg-zinc-800 dark:text-zinc-100 dark:hover:bg-zinc-700"
             >
               Logout
+            </button>
+            <button
+              onClick={handleDisconnectWallet}
+              className="rounded-md bg-red-100 px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-200 dark:bg-red-900/20 dark:text-red-400 dark:hover:bg-red-900/30"
+            >
+              Disconnect
             </button>
           </div>
         </div>

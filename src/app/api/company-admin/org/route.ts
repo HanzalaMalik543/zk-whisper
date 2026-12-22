@@ -1,0 +1,83 @@
+import { NextResponse } from "next/server";
+import { Prisma } from "@prisma/client";
+import { getSessionFromCookies } from "@/lib/auth/session";
+import { prisma } from "@/lib/db";
+import { logger } from "@/lib/logger";
+
+function isPrismaError(
+  error: unknown
+): error is Prisma.PrismaClientKnownRequestError {
+  return error instanceof Prisma.PrismaClientKnownRequestError;
+}
+
+function isPrismaConnectionError(
+  error: unknown
+): error is Prisma.PrismaClientInitializationError {
+  return error instanceof Prisma.PrismaClientInitializationError;
+}
+
+export async function GET() {
+  try {
+    const session = await getSessionFromCookies();
+
+    if (!session) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+
+    if (session.role !== "COMPANY_ADMIN") {
+      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    }
+
+    if (!session.orgId) {
+      return NextResponse.json({ error: "No organization associated" }, { status: 403 });
+    }
+
+    const organization = await prisma.organization.findUnique({
+      where: { id: session.orgId },
+      select: {
+        id: true,
+        orgId: true,
+        name: true,
+        domain: true,
+        status: true,
+        createdAt: true,
+      },
+    });
+
+    if (!organization) {
+      return NextResponse.json({ error: "Organization not found" }, { status: 404 });
+    }
+
+    return NextResponse.json({
+      organization: {
+        ...organization,
+        orgId: organization.orgId.toString(),
+      },
+    });
+  } catch (error) {
+    if (isPrismaConnectionError(error)) {
+      logger.error("Database connection error in GET /api/company-admin/org", {
+        errorMessage: error.message,
+        errorCode: error.errorCode,
+      });
+      return NextResponse.json(
+        { error: "Database connection error" },
+        { status: 500 }
+      );
+    }
+
+    if (isPrismaError(error)) {
+      logger.error("Prisma error in GET /api/company-admin/org", {
+        code: error.code,
+        message: error.message,
+        meta: error.meta,
+      });
+      return NextResponse.json({ error: "Database error" }, { status: 500 });
+    }
+
+    logger.error("Unexpected error in GET /api/company-admin/org", {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return NextResponse.json({ error: "Internal server error" }, { status: 500 });
+  }
+}
