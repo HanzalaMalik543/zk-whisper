@@ -7,6 +7,12 @@ import { logger } from "@/lib/logger";
 import { isAddress } from "viem";
 import { randomBytes, createHash } from "crypto";
 import { env } from "@/lib/env";
+import {
+  writeAuditLog,
+  AuditAction,
+  AuditActorRole,
+  AuditTargetType,
+} from "@/lib/audit";
 
 const createOrgSchema = z.object({
   name: z.string().min(1).max(255),
@@ -152,24 +158,42 @@ export async function POST(request: NextRequest) {
 
     const { publicKey, wrappedPrivateKey } = generateEncryptionKeyPair();
 
-    const organization = await prisma.organization.create({
-      data: {
-        name,
-        domain: domain.toLowerCase(),
-        adminWallet: normalizedWallet,
-        encryptionPubKey: publicKey,
-        wrappedPrivKey: wrappedPrivateKey,
-        status: "PENDING",
-      },
-      select: {
-        id: true,
-        orgId: true,
-        name: true,
-        domain: true,
-        adminWallet: true,
-        status: true,
-        createdAt: true,
-      },
+    const organization = await prisma.$transaction(async (tx) => {
+      const org = await tx.organization.create({
+        data: {
+          name,
+          domain: domain.toLowerCase(),
+          adminWallet: normalizedWallet,
+          encryptionPubKey: publicKey,
+          wrappedPrivKey: wrappedPrivateKey,
+          status: "PENDING",
+        },
+        select: {
+          id: true,
+          orgId: true,
+          name: true,
+          domain: true,
+          adminWallet: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+
+      await writeAuditLog(tx, {
+        actorWallet: session.wallet,
+        actorRole: AuditActorRole.SUPER_ADMIN,
+        action: AuditAction.ORG_REGISTERED,
+        targetType: AuditTargetType.ORGANIZATION,
+        targetId: org.id,
+        orgId: null,
+        metadata: {
+          name,
+          domain: domain.toLowerCase(),
+          adminWallet: normalizedWallet,
+        },
+      });
+
+      return org;
     });
 
     return NextResponse.json(

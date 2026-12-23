@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { Prisma, ReportCategory } from "@prisma/client";
+import { Prisma, ReportCategory, ReportSeverity } from "@prisma/client";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { generateReplyToken, hashReplyToken } from "@/lib/reply-token";
 
 const REPORT_CATEGORIES = [
   "HARASSMENT",
@@ -13,6 +14,8 @@ const REPORT_CATEGORIES = [
   "RETALIATION",
   "OTHER",
 ] as const;
+
+const REPORT_SEVERITIES = ["LOW", "MEDIUM", "HIGH", "CRITICAL"] as const;
 
 const reportSchema = z.object({
   identityCommitment: z
@@ -32,7 +35,17 @@ const reportSchema = z.object({
     .string()
     .min(1, "Report content is required")
     .max(5000, "Report content must be 5000 characters or less"),
+  severity: z.enum(REPORT_SEVERITIES).optional().default("MEDIUM"),
 });
+
+interface ReportSubmissionResponse {
+  reportId: string;
+  reportNumber: string;
+  status: string;
+  severity: string;
+  submittedAt: string;
+  replyToken: string;
+}
 
 function isPrismaError(
   error: unknown
@@ -58,10 +71,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { identityCommitment, nullifierHash, category, title, content } = validation.data;
+    const { identityCommitment, nullifierHash, category, title, content, severity } = validation.data;
 
     const normalizedCommitment = identityCommitment.toLowerCase();
     const normalizedNullifier = nullifierHash.toLowerCase();
+
+    const replyToken = generateReplyToken();
+    const replyTokenHash = hashReplyToken(replyToken);
 
     const result = await prisma.$transaction(async (tx) => {
       const merkleLeaf = await tx.merkleLeaf.findFirst({
@@ -98,17 +114,33 @@ export async function POST(request: NextRequest) {
           category: category as ReportCategory,
           title,
           content,
+          severity: severity as ReportSeverity,
+          replyTokenHash,
         },
       });
 
-      return {
-        success: true,
+      await tx.reportStatusHistory.create({
         data: {
           reportId: report.id,
-          reportNumber: report.reportId.toString(),
-          status: report.investigationStatus,
-          submittedAt: report.submittedAt.toISOString(),
+          fromStatus: null,
+          toStatus: "PENDING",
+          changedByRole: "SYSTEM",
+          publicNote: null,
         },
+      });
+
+      const response: ReportSubmissionResponse = {
+        reportId: report.id,
+        reportNumber: report.reportId.toString(),
+        status: report.investigationStatus,
+        severity: report.severity,
+        submittedAt: report.submittedAt.toISOString(),
+        replyToken,
+      };
+
+      return {
+        success: true,
+        data: response,
       };
     });
 

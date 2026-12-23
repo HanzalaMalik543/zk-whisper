@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { Prisma } from "@prisma/client";
+import { Prisma, AuditAction, AuditActorRole, AuditTargetType } from "@prisma/client";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { writeAuditLog } from "@/lib/audit";
 
 function isPrismaError(
   error: unknown
@@ -16,10 +17,18 @@ function isPrismaConnectionError(
   return error instanceof Prisma.PrismaClientInitializationError;
 }
 
+function isNextjsDynamicBailout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "digest" in error &&
+    typeof (error as { digest?: string }).digest === "string"
+  );
+}
+
 export async function DELETE(
   _request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
-) {
+): Promise<NextResponse<{ success: boolean } | { error: string }>> {
   try {
     const session = await getSessionFromCookies();
 
@@ -56,12 +65,28 @@ export async function DELETE(
       );
     }
 
-    await prisma.inviteCode.delete({
-      where: { codeHash: id },
+    await prisma.$transaction(async (tx) => {
+      await tx.inviteCode.delete({
+        where: { codeHash: id },
+      });
+
+      await writeAuditLog(tx, {
+        actorWallet: session.wallet,
+        actorRole: AuditActorRole.COMPANY_ADMIN,
+        action: AuditAction.INVITE_REVOKED,
+        targetType: AuditTargetType.INVITE,
+        targetId: id,
+        orgId: session.orgId,
+        metadata: {},
+      });
     });
 
     return NextResponse.json({ success: true });
   } catch (error) {
+    if (isNextjsDynamicBailout(error)) {
+      throw error;
+    }
+
     if (isPrismaConnectionError(error)) {
       logger.error("Database connection error in DELETE /api/company-admin/invites/[id]", {
         errorMessage: error.message,

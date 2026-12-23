@@ -6,6 +6,12 @@ import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { randomBytes, createHash } from "crypto";
 import { env } from "@/lib/env";
+import {
+  writeAuditLog,
+  AuditAction,
+  AuditActorRole,
+  AuditTargetType,
+} from "@/lib/audit";
 
 const createInvitesSchema = z.object({
   count: z.number().int().min(1).max(20).default(1),
@@ -22,6 +28,14 @@ function isPrismaConnectionError(
   error: unknown
 ): error is Prisma.PrismaClientInitializationError {
   return error instanceof Prisma.PrismaClientInitializationError;
+}
+
+function isNextjsDynamicBailout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "digest" in error &&
+    typeof (error as { digest?: string }).digest === "string"
+  );
 }
 
 function generateInviteCode(): string {
@@ -77,6 +91,10 @@ export async function GET() {
 
     return NextResponse.json({ invites });
   } catch (error) {
+    if (isNextjsDynamicBailout(error)) {
+      throw error;
+    }
+
     if (isPrismaConnectionError(error)) {
       logger.error("Database connection error in GET /api/company-admin/invites", {
         errorMessage: error.message,
@@ -150,8 +168,26 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    await prisma.inviteCode.createMany({
-      data: inviteData,
+    const auditMetadata: { expiresAt: string } | Record<string, never> = expiresAt
+      ? { expiresAt: expiresAt.toISOString() }
+      : {};
+
+    await prisma.$transaction(async (tx) => {
+      for (const invite of inviteData) {
+        await tx.inviteCode.create({
+          data: invite,
+        });
+
+        await writeAuditLog(tx, {
+          actorWallet: session.wallet,
+          actorRole: AuditActorRole.COMPANY_ADMIN,
+          action: AuditAction.INVITE_CREATED,
+          targetType: AuditTargetType.INVITE,
+          targetId: invite.codeHash,
+          orgId: session.orgId,
+          metadata: auditMetadata,
+        });
+      }
     });
 
     const createdInvites = plaintextCodes.map((code, index) => ({
@@ -164,6 +200,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ invites: createdInvites }, { status: 201 });
   } catch (error) {
+    if (isNextjsDynamicBailout(error)) {
+      throw error;
+    }
+
     if (isPrismaConnectionError(error)) {
       logger.error("Database connection error in POST /api/company-admin/invites", {
         errorMessage: error.message,

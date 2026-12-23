@@ -4,6 +4,12 @@ import { Prisma } from "@prisma/client";
 import { getSessionFromCookies } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import {
+  writeAuditLog,
+  AuditAction,
+  AuditActorRole,
+  AuditTargetType,
+} from "@/lib/audit";
 
 const updateStatusSchema = z.object({
   status: z.enum(["PENDING", "ACTIVE", "SUSPENDED"]),
@@ -19,6 +25,14 @@ function isPrismaConnectionError(
   error: unknown
 ): error is Prisma.PrismaClientInitializationError {
   return error instanceof Prisma.PrismaClientInitializationError;
+}
+
+function isNextjsDynamicBailout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "digest" in error &&
+    typeof (error as { digest?: string }).digest === "string"
+  );
 }
 
 export async function PATCH(
@@ -58,18 +72,35 @@ export async function PATCH(
       return NextResponse.json({ error: "Organization not found" }, { status: 404 });
     }
 
-    const organization = await prisma.organization.update({
-      where: { id },
-      data: { status },
-      select: {
-        id: true,
-        orgId: true,
-        name: true,
-        domain: true,
-        adminWallet: true,
-        status: true,
-        createdAt: true,
-      },
+    const organization = await prisma.$transaction(async (tx) => {
+      const updated = await tx.organization.update({
+        where: { id },
+        data: { status },
+        select: {
+          id: true,
+          orgId: true,
+          name: true,
+          domain: true,
+          adminWallet: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+
+      await writeAuditLog(tx, {
+        actorWallet: session.wallet,
+        actorRole: AuditActorRole.SUPER_ADMIN,
+        action: AuditAction.ORG_STATUS_UPDATED,
+        targetType: AuditTargetType.ORGANIZATION,
+        targetId: updated.id,
+        orgId: updated.id,
+        metadata: {
+          fromStatus: existing.status,
+          toStatus: status,
+        },
+      });
+
+      return updated;
     });
 
     return NextResponse.json({
@@ -79,6 +110,10 @@ export async function PATCH(
       },
     });
   } catch (error) {
+    if (isNextjsDynamicBailout(error)) {
+      throw error;
+    }
+
     if (isPrismaConnectionError(error)) {
       logger.error("Database connection error in PATCH /api/super-admin/orgs/[id]", {
         errorMessage: error.message,
