@@ -16,6 +16,7 @@ enum OrgStatus {
 
 enum InvestigationStatus {
   PENDING
+  UNDER_REVIEW
   INVESTIGATING
   RESOLVED
   DISMISSED
@@ -29,6 +30,43 @@ enum ReportCategory {
   ETHICS
   RETALIATION
   OTHER
+}
+
+enum ReportSeverity {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum MessageSenderRole {
+  REPORTER
+  COMPANY_ADMIN
+}
+
+enum AuditActorRole {
+  SUPER_ADMIN
+  COMPANY_ADMIN
+}
+
+enum AuditTargetType {
+  ORGANIZATION
+  INVITE
+  REPORT
+  MESSAGE
+  EXPORT
+}
+
+enum AuditAction {
+  ORG_REGISTERED
+  ORG_STATUS_UPDATED
+  INVITE_CREATED
+  INVITE_REVOKED
+  REPORT_STATUS_UPDATED
+  REPORT_SEVERITY_UPDATED
+  REPORT_MESSAGE_SENT
+  REPORT_EXPORTED
+  ORG_EXPORTED
 }
 
 model Organization {
@@ -79,24 +117,74 @@ model MerkleLeaf {
 }
 
 model ReportIndex {
-  id                  String              @id @default(uuid())
-  reportId            BigInt              @default(autoincrement())
+  id                  String                @id @default(uuid())
+  reportId            BigInt                @default(autoincrement())
   organizationId      String
-  organization        Organization        @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization        Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   nullifierHash       String
-  epochId             BigInt              @default(1)
-  category            ReportCategory      @default(OTHER)
+  epochId             BigInt                @default(1)
+  category            ReportCategory        @default(OTHER)
   title               String
   content             String
   reportCID           String?
-  txHash              String?             @unique
-  investigationStatus InvestigationStatus @default(PENDING)
-  submittedAt         DateTime            @default(now())
+  txHash              String?               @unique
+  investigationStatus InvestigationStatus   @default(PENDING)
+  severity            ReportSeverity        @default(MEDIUM)
+  replyTokenHash      String?
+  lastActivityAt      DateTime              @default(now())
+  submittedAt         DateTime              @default(now())
+  statusHistory       ReportStatusHistory[]
+  messages            ReportMessage[]
 
   @@unique([organizationId, reportId])
   @@unique([organizationId, nullifierHash])
   @@index([organizationId])
+  @@index([organizationId, investigationStatus, severity, submittedAt])
+  @@index([organizationId, lastActivityAt])
   @@map("report_indices")
+}
+
+model ReportStatusHistory {
+  id            String      @id @default(uuid())
+  reportId      String
+  report        ReportIndex @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  fromStatus    String?
+  toStatus      String
+  changedByRole String
+  publicNote    String?
+  createdAt     DateTime    @default(now())
+
+  @@index([reportId, createdAt])
+  @@map("report_status_history")
+}
+
+model ReportMessage {
+  id         String            @id @default(uuid())
+  reportId   String
+  report     ReportIndex       @relation(fields: [reportId], references: [id], onDelete: Cascade)
+  senderRole MessageSenderRole
+  body       String
+  createdAt  DateTime          @default(now())
+
+  @@index([reportId, createdAt])
+  @@map("report_messages")
+}
+
+model AuditLog {
+  id          String          @id @default(uuid())
+  orgId       String?
+  actorWallet String
+  actorRole   AuditActorRole
+  action      AuditAction
+  targetType  AuditTargetType
+  targetId    String
+  metadata    Json?
+  createdAt   DateTime        @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([actorRole, action, createdAt])
+  @@index([targetType, targetId])
+  @@map("audit_logs")
 }
 
 model SiweNonce {
