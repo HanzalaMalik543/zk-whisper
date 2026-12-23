@@ -16,6 +16,14 @@ function isPrismaConnectionError(
   return error instanceof Prisma.PrismaClientInitializationError;
 }
 
+function isNextjsDynamicBailout(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    "digest" in error &&
+    typeof (error as { digest?: string }).digest === "string"
+  );
+}
+
 export async function GET() {
   try {
     const session = await getSessionFromCookies();
@@ -55,6 +63,10 @@ export async function GET() {
       },
     });
   } catch (error) {
+    if (isNextjsDynamicBailout(error)) {
+      throw error;
+    }
+
     if (isPrismaConnectionError(error)) {
       logger.error("Database connection error in GET /api/company-admin/org", {
         errorMessage: error.message,
