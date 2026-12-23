@@ -65,19 +65,18 @@ function isNextjsDynamicBailout(error: unknown): boolean {
   );
 }
 
-function getRangeStartDate(range: string): Date | null {
+function getTodayUtcMidnight(): Date {
   const now = new Date();
-  switch (range) {
-    case "7d":
-      return new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-    case "30d":
-      return new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    case "90d":
-      return new Date(now.getTime() - 90 * 24 * 60 * 60 * 1000);
-    case "all":
-    default:
-      return null;
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+}
+
+function getRangeStartDate(range: string): Date | null {
+  const days = getDaysInRange(range);
+  if (days === 0) {
+    return null;
   }
+  const todayUtc = getTodayUtcMidnight();
+  return new Date(todayUtc.getTime() - (days - 1) * 24 * 60 * 60 * 1000);
 }
 
 function getDaysInRange(range: string): number {
@@ -89,16 +88,20 @@ function getDaysInRange(range: string): number {
     case "90d":
       return 90;
     default:
-      return 30;
+      return 0;
   }
 }
 
-function generateDateRange(startDate: Date, days: number): string[] {
+function generateDateRange(days: number): string[] {
   const dates: string[] = [];
-  const current = new Date(startDate);
+  const todayUtc = getTodayUtcMidnight();
+  const startTime = todayUtc.getTime() - (days - 1) * 24 * 60 * 60 * 1000;
   for (let i = 0; i < days; i++) {
-    dates.push(current.toISOString().split("T")[0]);
-    current.setDate(current.getDate() + 1);
+    const d = new Date(startTime + i * 24 * 60 * 60 * 1000);
+    const year = d.getUTCFullYear();
+    const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+    const day = String(d.getUTCDate()).padStart(2, "0");
+    dates.push(`${year}-${month}-${day}`);
   }
   return dates;
 }
@@ -225,7 +228,11 @@ export async function GET(request: NextRequest): Promise<NextResponse<AnalyticsR
 
     const dailyCountMap = new Map<string, number>();
     dailyReports.forEach((report) => {
-      const date = report.submittedAt.toISOString().split("T")[0];
+      const d = report.submittedAt;
+      const year = d.getUTCFullYear();
+      const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+      const day = String(d.getUTCDate()).padStart(2, "0");
+      const date = `${year}-${month}-${day}`;
       dailyCountMap.set(date, (dailyCountMap.get(date) || 0) + 1);
     });
 
@@ -236,8 +243,7 @@ export async function GET(request: NextRequest): Promise<NextResponse<AnalyticsR
         .sort((a, b) => a.date.localeCompare(b.date));
     } else {
       const days = getDaysInRange(range);
-      const startDate = getRangeStartDate(range) || new Date();
-      const dateRange = generateDateRange(startDate, days);
+      const dateRange = generateDateRange(days);
       dailyTrend = dateRange.map((date) => ({
         date,
         count: dailyCountMap.get(date) || 0,
