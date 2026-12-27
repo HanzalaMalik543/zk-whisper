@@ -2,6 +2,10 @@
 
 import Link from "next/link";
 import { useCallback, useState } from "react";
+import { UserPlus, Key, Shield, Download, ArrowRight, CheckCircle } from "lucide-react";
+import { m, Transition } from "framer-motion";
+import { InnerPageShell } from "@/components/layout";
+import { CopyButton } from "@/components/v11";
 
 type OnboardStep = "input" | "generating" | "submitting" | "success";
 
@@ -64,13 +68,17 @@ function createBackupFile(
   return JSON.stringify(backupData, null, 2);
 }
 
+const standardTransition: Transition = {
+  duration: 0.5,
+  ease: [0.22, 1, 0.36, 1] as const,
+};
+
 export default function OnboardClient() {
   const [step, setStep] = useState<OnboardStep>("input");
   const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [identity, setIdentity] = useState<IdentityData | null>(null);
   const [result, setResult] = useState<OnboardResult | null>(null);
-  const [copied, setCopied] = useState(false);
 
   const handleSubmit = useCallback(
     async (e: React.FormEvent) => {
@@ -123,18 +131,6 @@ export default function OnboardClient() {
     [inviteCode]
   );
 
-  const handleCopySecret = useCallback(async () => {
-    if (!identity) return;
-
-    try {
-      await navigator.clipboard.writeText(identity.secret);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setError("Failed to copy to clipboard");
-    }
-  }, [identity]);
-
   const handleDownloadBackup = useCallback(() => {
     if (!identity || !result) return;
 
@@ -150,203 +146,233 @@ export default function OnboardClient() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = `zk-whisper-identity-${Date.now()}.json`;
+    link.download = "zk-whisper-identity-" + Date.now() + ".json";
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
   }, [identity, result]);
 
-  if (step === "generating") {
+  if (step === "generating" || step === "submitting") {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-900">
-        <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="flex flex-col items-center">
-            <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-zinc-200 border-t-blue-600" />
-            <p className="text-zinc-600 dark:text-zinc-400">
-              Generating cryptographic identity...
-            </p>
+      <InnerPageShell
+        eyebrow="Anonymous Identity Setup"
+        title="Employee Onboarding"
+        description="Redeem your organization invite and generate your anonymous cryptographic identity."
+        icon={<UserPlus className="w-4 h-4" />}
+      >
+        <div className="flex justify-center">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--midnight-navy)]/10 bg-[var(--surface)] p-8 shadow-sm">
+            <div className="flex flex-col items-center">
+              <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-[var(--midnight-navy)]/15 border-t-[var(--royal-sapphire)]" />
+              <p className="text-[var(--ink-secondary)]">
+                {step === "generating" ? "Generating cryptographic identity..." : "Registering with organization..."}
+              </p>
+            </div>
           </div>
         </div>
-      </div>
-    );
-  }
-
-  if (step === "submitting") {
-    return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-900">
-        <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="flex flex-col items-center">
-            <div className="mb-4 h-8 w-8 animate-spin rounded-full border-2 border-zinc-200 border-t-blue-600" />
-            <p className="text-zinc-600 dark:text-zinc-400">
-              Registering with organization...
-            </p>
-          </div>
-        </div>
-      </div>
+      </InnerPageShell>
     );
   }
 
   if (step === "success" && identity && result) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 p-4 dark:bg-zinc-900">
-        <div className="w-full max-w-lg rounded-lg border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-          <div className="mb-6 flex items-center justify-center">
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-green-100 dark:bg-green-900/20">
-              <svg
-                className="h-6 w-6 text-green-600 dark:text-green-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
+      <InnerPageShell
+        eyebrow="Anonymous Identity Setup"
+        title="Onboarding Complete"
+        description={"You are now registered with " + result.organizationName}
+        icon={<CheckCircle className="w-4 h-4" />}
+        badge="Success"
+      >
+        <div className="flex justify-center">
+            <m.div
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={standardTransition}
+              className="w-full max-w-lg rounded-2xl border border-[var(--midnight-navy)]/10 bg-[var(--surface)] p-8 shadow-sm"
+            >
+              <div className="mb-6 flex items-center justify-center">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[var(--emerald-soft)]">
+                  <CheckCircle className="h-6 w-6 text-[var(--emerald)]" />
+                </div>
+              </div>
+
+              <div className="mb-6 rounded-lg bg-[var(--surface-muted)] p-4">
+                <div className="mb-2">
+                  <span className="text-xs text-[var(--ink-muted)]">Organization</span>
+                  <p className="font-medium text-[var(--midnight-navy)]">{result.organizationName}</p>
+                </div>
+                <div>
+                  <span className="text-xs text-[var(--ink-muted)]">Domain</span>
+                  <p className="font-medium text-[var(--midnight-navy)]">{result.domain}</p>
+                </div>
+              </div>
+
+              <div className="mb-6 rounded-lg border-2 border-[var(--amber)] bg-[var(--amber-soft)] p-4">
+                <div className="mb-2 flex items-center gap-2">
+                  <Key className="h-5 w-5 text-[var(--amber)]" />
+                  <span className="font-semibold text-[var(--amber)]">Save Your Identity Secret</span>
+                </div>
+                <p className="mb-4 text-sm text-[var(--amber)]">
+                  This secret is required to submit anonymous reports. It will NOT be shown again.
+                </p>
+
+                <div className="mb-4 rounded-lg bg-[var(--surface)] p-3">
+                  <label className="mb-1 block text-xs text-[var(--ink-muted)]">Your Identity Secret</label>
+                  <code className="block break-all font-mono text-sm text-[var(--midnight-navy)]">
+                    {identity.secret}
+                  </code>
+                </div>
+
+                <div className="flex gap-2">
+                  <div className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--surface-muted)] px-4 py-2 text-sm font-medium text-[var(--midnight-navy)]">
+                    <span>Copy Secret</span>
+                    <CopyButton text={identity.secret} size="sm" />
+                  </div>
+                  <button
+                    onClick={handleDownloadBackup}
+                    className="flex flex-1 items-center justify-center gap-2 rounded-lg bg-[var(--royal-sapphire)] px-4 py-2 text-sm font-medium text-white hover:bg-[var(--royal-sapphire-hover)] transition-colors"
+                  >
+                    <Download className="w-4 h-4" />
+                    Download Backup
+                  </button>
+                </div>
+              </div>
+
+              <Link
+                href="/submit-report"
+                className="flex w-full items-center justify-center gap-2 rounded-lg bg-[var(--emerald)] px-4 py-3 text-sm font-medium text-white hover:opacity-90 transition-opacity"
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M5 13l4 4L19 7"
-                />
-              </svg>
-            </div>
+                Go to Submit Report
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+            </m.div>
           </div>
-
-          <h1 className="mb-2 text-center text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-            Onboarding Complete
-          </h1>
-
-          <p className="mb-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
-            You are now registered with {result.organizationName}
-          </p>
-
-          <div className="mb-6 rounded-md bg-zinc-100 p-4 dark:bg-zinc-800">
-            <div className="mb-2">
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">Organization</span>
-              <p className="font-medium text-zinc-900 dark:text-zinc-100">
-                {result.organizationName}
-              </p>
-            </div>
-            <div>
-              <span className="text-xs text-zinc-500 dark:text-zinc-400">Domain</span>
-              <p className="font-medium text-zinc-900 dark:text-zinc-100">{result.domain}</p>
-            </div>
-          </div>
-
-          <div className="mb-6 rounded-md border-2 border-amber-500 bg-amber-50 p-4 dark:border-amber-600 dark:bg-amber-900/20">
-            <div className="mb-2 flex items-center gap-2">
-              <svg
-                className="h-5 w-5 text-amber-600 dark:text-amber-400"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                />
-              </svg>
-              <span className="font-semibold text-amber-800 dark:text-amber-200">
-                Save Your Identity Secret
-              </span>
-            </div>
-            <p className="mb-4 text-sm text-amber-800 dark:text-amber-200">
-              This secret is required to submit anonymous reports. It will NOT be shown again. If
-              you lose it, you will need a new invite code to re-register.
-            </p>
-
-            <div className="mb-4 rounded-md bg-white p-3 dark:bg-zinc-900">
-              <label className="mb-1 block text-xs text-zinc-500 dark:text-zinc-400">
-                Your Identity Secret
-              </label>
-              <code className="block break-all font-mono text-sm text-zinc-900 dark:text-zinc-100">
-                {identity.secret}
-              </code>
-            </div>
-
-            <div className="flex gap-2">
-              <button
-                onClick={handleCopySecret}
-                className="flex-1 rounded-md bg-zinc-200 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-zinc-300 dark:bg-zinc-700 dark:text-zinc-100 dark:hover:bg-zinc-600"
-              >
-                {copied ? "Copied!" : "Copy Secret"}
-              </button>
-              <button
-                onClick={handleDownloadBackup}
-                className="flex-1 rounded-md bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-              >
-                Download Backup
-              </button>
-            </div>
-          </div>
-
-          <Link
-            href="/submit-report"
-            className="flex w-full items-center justify-center rounded-md bg-green-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-green-700"
-          >
-            Go to Submit Report
-          </Link>
-        </div>
-      </div>
+      </InnerPageShell>
     );
   }
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-zinc-50 dark:bg-zinc-900">
-      <div className="w-full max-w-md rounded-lg border border-zinc-200 bg-white p-8 shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
-        <h1 className="mb-2 text-center text-2xl font-bold text-zinc-900 dark:text-zinc-50">
-          Employee Onboarding
-        </h1>
-        <p className="mb-6 text-center text-sm text-zinc-600 dark:text-zinc-400">
-          Enter your invite code to register with your organization
-        </p>
-
-        {error && (
-          <div className="mb-4 rounded-md bg-red-50 p-3 text-sm text-red-800 dark:bg-red-900/20 dark:text-red-400">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="invite-code"
-              className="mb-1 block text-sm font-medium text-zinc-700 dark:text-zinc-300"
-            >
-              Invite Code
-            </label>
-            <input
-              id="invite-code"
-              type="text"
-              value={inviteCode}
-              onChange={(e) => setInviteCode(e.target.value)}
-              placeholder="Enter your invite code"
-              className="w-full rounded-md border border-zinc-300 px-3 py-2 text-sm text-zinc-900 placeholder-zinc-400 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 dark:border-zinc-700 dark:bg-zinc-800 dark:text-zinc-100 dark:placeholder-zinc-500"
-              autoComplete="off"
-              autoCapitalize="off"
-              spellCheck={false}
-            />
-          </div>
-
-          <button
-            type="submit"
-            className="w-full rounded-md bg-blue-600 px-4 py-2.5 font-medium text-white hover:bg-blue-700"
+    <InnerPageShell
+      eyebrow="Anonymous Identity Setup"
+      title="Employee Onboarding"
+      description="Redeem your organization invite and generate your anonymous cryptographic identity."
+      icon={<UserPlus className="w-4 h-4" />}
+    >
+      <div className="grid gap-8 lg:grid-cols-12">
+          <m.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={standardTransition}
+            className="lg:col-span-7"
           >
-            Continue
-          </button>
-        </form>
+            <div className="rounded-2xl border border-[var(--midnight-navy)]/10 bg-[var(--surface)] p-8 shadow-sm hover:shadow-lg hover:shadow-[var(--electric-cyan)]/5 hover:border-[var(--electric-cyan)]/30 transition-all">
+              <h2 className="mb-2 text-xl font-semibold text-[var(--midnight-navy)] font-display">
+                Enter Invite Code
+              </h2>
+              <p className="mb-6 text-[var(--ink-secondary)]">
+                Your organization admin will provide you with a unique invite code
+              </p>
 
-        <div className="mt-6 rounded-md bg-zinc-100 p-4 dark:bg-zinc-800">
-          <h3 className="mb-2 text-sm font-medium text-zinc-900 dark:text-zinc-100">
-            What happens next?
-          </h3>
-          <ul className="space-y-1 text-sm text-zinc-600 dark:text-zinc-400">
-            <li>• A unique cryptographic identity will be generated in your browser</li>
-            <li>• Your identity commitment is registered with your organization</li>
-            <li>• You will receive a secret key to submit anonymous reports</li>
-            <li>• No wallet or personal information is required</li>
-          </ul>
+              {error && (
+                <div className="mb-4 rounded-lg bg-[var(--crimson-soft)] p-3 text-sm text-[var(--crimson)]">
+                  {error}
+                </div>
+              )}
+
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <div>
+                  <label
+                    htmlFor="invite-code"
+                    className="mb-2 block text-sm font-medium text-[var(--ink-secondary)]"
+                  >
+                    Invite Code
+                  </label>
+                  <input
+                    id="invite-code"
+                    type="text"
+                    value={inviteCode}
+                    onChange={(e) => setInviteCode(e.target.value)}
+                    placeholder="e.g. INV-XXXX-XXXX"
+                    className="w-full rounded-lg border border-[var(--midnight-navy)]/15 bg-[var(--surface-muted)] px-4 py-3 text-[var(--ink-primary)] placeholder-[var(--ink-muted)] focus:border-[var(--electric-cyan)] focus:outline-none focus:ring-2 focus:ring-[#00E5FF]/30"
+                    autoComplete="off"
+                    autoCapitalize="off"
+                    spellCheck={false}
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="w-full rounded-lg bg-[var(--royal-sapphire)] px-4 py-3 font-medium text-white hover:bg-[var(--royal-sapphire-hover)] transition-colors"
+                >
+                  Continue
+                </button>
+              </form>
+            </div>
+          </m.div>
+
+          <m.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ ...standardTransition, delay: 0.1 }}
+            className="lg:col-span-5"
+          >
+            <div className="rounded-2xl border border-[var(--midnight-navy)]/10 bg-[var(--surface)] p-6 shadow-sm hover:shadow-lg hover:shadow-[var(--royal-sapphire)]/5 hover:border-[var(--royal-sapphire)]/30 transition-all">
+              <h3 className="mb-4 text-lg font-semibold text-[var(--midnight-navy)] font-display">
+                Onboarding Checklist
+              </h3>
+
+              <div className="space-y-4 mb-6">
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[var(--electric-cyan)]/10 flex items-center justify-center text-xs font-bold text-[var(--electric-cyan-dark)]">
+                    1
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-[var(--midnight-navy)]">Enter org invite code</p>
+                    <p className="text-xs text-[var(--ink-muted)]">Provided by your organization admin</p>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[var(--electric-cyan)]/10 flex items-center justify-center text-xs font-bold text-[var(--electric-cyan-dark)]">
+                    2
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-[var(--midnight-navy)]">Generate local secret</p>
+                    <p className="text-xs text-[var(--ink-muted)]">Cryptographic identity created in your browser</p>
+                  </div>
+                </div>
+                <div className="flex gap-3">
+                  <div className="flex-shrink-0 w-7 h-7 rounded-full bg-[var(--electric-cyan)]/10 flex items-center justify-center text-xs font-bold text-[var(--electric-cyan-dark)]">
+                    3
+                  </div>
+                  <div>
+                    <p className="text-sm font-medium text-[var(--midnight-navy)]">Back up your secret</p>
+                    <p className="text-xs text-[var(--ink-muted)]">Download or copy to a secure location</p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-lg bg-[var(--surface-muted)] p-4 mb-4">
+                <div className="flex items-center gap-2 mb-2">
+                  <Shield className="w-4 h-4 text-[var(--electric-cyan-dark)]" />
+                  <span className="text-sm font-medium text-[var(--midnight-navy)]">Client-Side Security</span>
+                </div>
+                <p className="text-xs text-[var(--ink-muted)]">
+                  Your secret stays inside your browser. Only a commitment hash is registered.
+                </p>
+              </div>
+
+              <Link
+                href="/submit-report"
+                className="flex items-center justify-between p-3 rounded-lg border border-[var(--midnight-navy)]/10 hover:border-[var(--royal-sapphire)]/30 hover:bg-[var(--royal-sapphire)]/5 transition-all group"
+              >
+                <span className="text-sm font-medium text-[var(--midnight-navy)]">Already onboarded? Submit Report</span>
+                <ArrowRight className="w-4 h-4 text-[var(--royal-sapphire)] group-hover:translate-x-1 transition-transform" />
+              </Link>
+            </div>
+          </m.div>
         </div>
-      </div>
-    </div>
+    </InnerPageShell>
   );
 }
+

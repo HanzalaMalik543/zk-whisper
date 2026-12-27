@@ -1,26 +1,160 @@
-@import "tailwindcss";
+﻿@import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --deep-sapphire: #080E21;
+  --midnight-navy: #1B2644;
+  --electric-cyan: #00E5FF;
+  --electric-cyan-dark: #007C99;
+  --electric-cyan-darker: #0E7490;
+  --royal-sapphire: #2563EB;
+  --royal-sapphire-hover: #1D4ED8;
+  --electric-azure: #38BDF8;
+  --warm-platinum: #F4F6FA;
+  --warm-platinum-tint: #EDF1F7;
+  --canvas-bg: var(--warm-platinum);
+  --surface: #FFFFFF;
+  --surface-muted: var(--warm-platinum-tint);
+  --border-hairline: rgba(27, 38, 68, 0.1);
+  --border-soft: rgba(27, 38, 68, 0.08);
+  --ink-primary: var(--midnight-navy);
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --accent-primary: var(--royal-sapphire);
+  --accent-hover: var(--royal-sapphire-hover);
+  --accent-secondary: var(--electric-cyan);
+  --accent-secondary-dark: var(--electric-cyan-dark);
+  --accent-wash: rgba(0, 229, 255, 0.08);
+  --accent-hairline: rgba(0, 229, 255, 0.25);
+  --slate-contrast: var(--deep-sapphire);
+  --emerald: #059669;
+  --emerald-soft: #ECFDF5;
+  --cobalt: var(--electric-cyan);
+  --cobalt-soft: rgba(0, 229, 255, 0.1);
+  --amber: #D97706;
+  --amber-soft: #FFFBEB;
+  --orange: #EA580C;
+  --orange-soft: #FFF7ED;
+  --crimson: #DC2626;
+  --crimson-soft: #FEF2F2;
+  --slate-status: #475569;
+  --slate-status-soft: var(--warm-platinum-tint);
+  --background: var(--canvas-bg);
+  --foreground: var(--ink-primary);
+  --hero-bg: var(--deep-sapphire);
+  --hero-surface: var(--midnight-navy);
+  --aurora-green: rgba(0, 229, 255, 0.15);
+  --aurora-blue: rgba(27, 38, 68, 0.6);
+  --aurora-purple: rgba(37, 99, 235, 0.1);
+  --aurora-wave-1: var(--electric-cyan);
+  --aurora-wave-2: #38BDF8;
+  --aurora-wave-3: #60A5FA;
+  --aurora-wave-4: var(--royal-sapphire);
+  --aurora-wave-5: var(--warm-platinum);
+  --construction-line: rgba(27, 38, 68, 0.16);
+  --construction-circle: var(--electric-cyan-dark);
+  --letter-fill: var(--midnight-navy);
+  --drafting-line: rgba(0, 229, 255, 0.06);
+  --drafting-crosshair: rgba(0, 229, 255, 0.12);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --font-sans: var(--font-plus-jakarta);
+  --font-mono: var(--font-jetbrains);
+  --font-display: var(--font-display-custom, var(--font-space-grotesk));
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+::selection {
+  background: rgba(0, 229, 255, 0.25);
+  color: var(--midnight-navy);
+}
+
+.font-display {
+  font-family: var(--font-display-custom, var(--font-space-grotesk)), system-ui, sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, monospace;
+  font-feature-settings: "tnum" on, "lnum" on;
+}
+
+.hero-mesh-gradient {
+  background: 
+    radial-gradient(ellipse 80% 60% at 50% 40%, var(--midnight-navy) 0%, transparent 60%),
+    radial-gradient(ellipse 60% 40% at 30% 70%, rgba(0, 229, 255, 0.08) 0%, transparent 50%),
+    radial-gradient(ellipse 50% 50% at 70% 60%, rgba(37, 99, 235, 0.05) 0%, transparent 50%),
+    var(--deep-sapphire);
+}
+
+.hero-grid {
+  background-image:
+    linear-gradient(var(--drafting-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--drafting-line) 1px, transparent 1px);
+  background-size: 60px 60px;
+}
+
+.hero-to-light-bridge {
+  background: linear-gradient(
+    to bottom,
+    var(--deep-sapphire) 0%,
+    var(--midnight-navy) 30%,
+    var(--warm-platinum) 100%
+  );
+}
+
+.section-dark-stage {
+  background: linear-gradient(
+    180deg,
+    var(--warm-platinum) 0%,
+    var(--warm-platinum-tint) 5%,
+    var(--midnight-navy) 15%,
+    var(--deep-sapphire) 85%,
+    var(--deep-sapphire) 100%
+  );
+}
+
+.card-glow-cyan:hover {
+  box-shadow: 0 0 0 1px var(--electric-cyan), 0 4px 24px rgba(0, 229, 255, 0.15);
+}
+
+.card-glow-sapphire:hover {
+  box-shadow: 0 0 0 1px var(--royal-sapphire), 0 4px 24px rgba(37, 99, 235, 0.15);
+}
+
+.btn-primary {
+  background: var(--royal-sapphire);
+  color: white;
+  transition: background 0.2s ease;
+}
+
+.btn-primary:hover {
+  background: var(--royal-sapphire-hover);
+}
+
+.btn-secondary {
+  background: transparent;
+  border: 1px solid var(--electric-cyan);
+  color: var(--electric-cyan);
+  transition: all 0.2s ease;
+}
+
+.btn-secondary:hover {
+  background: rgba(0, 229, 255, 0.1);
+  border-color: var(--electric-cyan);
+}
+
+.progress-gradient {
+  background: linear-gradient(90deg, var(--electric-cyan) 0%, #38BDF8 50%, var(--royal-sapphire) 100%);
 }
